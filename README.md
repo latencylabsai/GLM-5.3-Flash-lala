@@ -89,6 +89,25 @@ or [Spark guide](docs/spark.md). For smoke tests and benchmark reproduction,
 see [validation](docs/validation.md). These are advanced details; the setup
 above handles both platforms.
 
+## Windows 11 on Arm (RTX Spark)
+
+On NVIDIA RTX Spark with **128 GB unified memory**, a CUDA-enabled Windows
+driver, and about **150 GB of free disk space**, run this one line in
+Administrator PowerShell:
+
+~~~powershell
+$setup = Join-Path $env:TEMP 'glm-lala-setup.ps1'; Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri 'https://raw.githubusercontent.com/latencylabsai/GLM-5.3-Flash-lala/main/scripts/setup-windows.ps1' -OutFile $setup; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $setup -Start
+~~~
+
+If Windows asks to restart during WSL setup, restart and rerun the same line.
+Omit `-Start` to prepare the runtime and checkpoint without starting the server.
+
+The Windows profile uses **Ubuntu 24.04 in WSL2, vLLM 0.32.0 and EXL3**. It serves
+`glm-5.3-flash-lala` on `http://127.0.0.1:8000/v1`, with 16K context, one
+active request and a 2 GiB FP8 cache. This profile is text-only and runs
+without MTP. See the [Windows guide](docs/windows.md) for restart, verification,
+and the Furiosa validation scope.
+
 ## Token speed
 
 Median decode speed with 4K-token prompts, native MTP, and vision enabled;

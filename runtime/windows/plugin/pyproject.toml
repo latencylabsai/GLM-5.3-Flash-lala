@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lala-vllm-exl3"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[project.entry-points."vllm.general_plugins"]
+calypso_exl3 = "exl3_plugin:register"
+
+[tool.setuptools]
+py-modules = [
+    "checkpoint",
+    "exl3_plugin",
+    "expert_parallel",
+    "mixed_k",
+    "moe_dispatch",
+    "moe_tensor_parallel",
+    "profile_exl3_methods",
+    "tensor_parallel",
+    "track_b_linear_input",
+    "track_b_linear_output",
+    "track_b_moe_pdl",
+    "track_b_prefill_chunks",
+    "track_d_expert_placement",
+    "track_d_row_limits",
+]
