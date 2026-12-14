@@ -1,0 +1,256 @@
+--- a/vllm/models/glm5next/common/kda.py
++++ b/vllm/models/glm5next/common/kda.py
+@@ -207,13 +207,19 @@
+         vllm_config: VllmConfig,
+         prefix: str = "",
+     ) -> None:
+-        # KDA projections remain BF16 because fp8 checkpoints omit their scales.
++        exl3_quant = (
++            vllm_config.quant_config is not None
++            and vllm_config.quant_config.get_name() == "exl3"
++        )
++        # FP8 KDA projections lack scales; EXL3 has compressed projections.
+         saved_quant_config = vllm_config.quant_config
+         try:
+-            vllm_config.quant_config = None
++            if not exl3_quant:
++                vllm_config.quant_config = None
+             super().__init__(config, vllm_config, prefix)
+         finally:
+             vllm_config.quant_config = saved_quant_config
++        self.exl3_quant = exl3_quant
+ 
+         self.head_dim = config.linear_head_dim
+         self.num_heads = config.linear_num_heads
+@@ -233,25 +239,55 @@
+             max_num_tokens=vllm_config.scheduler_config.max_num_seqs,
+         )
+ 
+-        # Merge q, k, v, b, f_a, g_a projections into one GEMM (6→1 launches).
+-        # Order matches checkpoint's fused_qkvbfg_a_proj convention.
+-        # Shards 4 (f_a) and 5 (g_a) are replicated across TP ranks.
+-        self.in_proj_qkvbfg_a = _Glm5NextMergedColumnParallelLinear(
+-            self.hidden_size,
+-            [
+-                projection_size,  # q (shard 0)
+-                projection_size,  # k (shard 1)
+-                projection_size,  # v (shard 2)
+-                self.num_heads,  # b (shard 3)
+-                self.head_dim,  # f_a (shard 4, replicated)
+-                self.head_dim,  # g_a (shard 5, replicated)
+-            ],
+-            replicated_shard_ids=(4, 5),
+-            tp_size=self.tp_size,
+-            bias=False,
+-            quant_config=self.quant_config,
+-            prefix=f"{prefix}.in_proj_qkvbfg_a",
+-        )
++        if exl3_quant:
++            self.qkv_proj = ColumnParallelLinear(
++                self.hidden_size,
++                3 * projection_size,
++                bias=False,
++                quant_config=self.quant_config,
++                prefix=f"{prefix}.qkv_proj",
++            )
++            self.b_proj = ColumnParallelLinear(
++                self.hidden_size,
++                self.num_heads,
++                bias=False,
++                quant_config=None,
++                prefix=f"{prefix}.b_proj",
++            )
++            self.f_a_proj = ColumnParallelLinear(
++                self.hidden_size,
++                self.head_dim,
++                bias=False,
++                quant_config=None,
++                prefix=f"{prefix}.f_a_proj",
++                disable_tp=True,
++            )
++            self.g_a_proj = ColumnParallelLinear(
++                self.hidden_size,
++                self.head_dim,
++                bias=False,
++                quant_config=None,
++                prefix=f"{prefix}.g_a_proj",
++                disable_tp=True,
++            )
++        else:
++            # Shards 4 and 5 are replicated across TP ranks.
++            self.in_proj_qkvbfg_a = _Glm5NextMergedColumnParallelLinear(
++                self.hidden_size,
++                [
++                    projection_size,
++                    projection_size,
++                    projection_size,
++                    self.num_heads,
++                    self.head_dim,
++                    self.head_dim,
++                ],
++                replicated_shard_ids=(4, 5),
++                tp_size=self.tp_size,
++                bias=False,
++                quant_config=self.quant_config,
++                prefix=f"{prefix}.in_proj_qkvbfg_a",
++            )
+ 
+         self.f_b_proj = ColumnParallelLinear(
+             self.head_dim,
+@@ -456,17 +492,22 @@
+         positions: torch.Tensor,
+     ) -> torch.Tensor:
+         num_tokens = hidden_states.size(0)
+-        # One merged GEMM for q, k, v, b, f_a, g_a (replaces 6 separate GEMMs).
+-        projected = self.in_proj_qkvbfg_a(hidden_states)[0]
+-        qkv, beta_raw, f_a, g_a = projected.split(
+-            [
+-                3 * self.local_projection_size,
+-                self.local_num_heads,
+-                self.head_dim,
+-                self.head_dim,
+-            ],
+-            dim=-1,
+-        )
++        if self.exl3_quant:
++            qkv = self.qkv_proj(hidden_states)[0]
++            beta_raw = self.b_proj(hidden_states)[0]
++            f_a = self.f_a_proj(hidden_states)[0]
++            g_a = self.g_a_proj(hidden_states)[0]
++        else:
++            projected = self.in_proj_qkvbfg_a(hidden_states)[0]
++            qkv, beta_raw, f_a, g_a = projected.split(
++                [
++                    3 * self.local_projection_size,
++                    self.local_num_heads,
++                    self.head_dim,
++                    self.head_dim,
++                ],
++                dim=-1,
++            )
+ 
+         # Beta stays raw (bf16) here: the recurrent kernel sigmoids it in fp32
+         # at load (SIGMOID_BETA), and only the chunked prefill path needs the
+--- a/vllm/models/glm5next/common/model.py
++++ b/vllm/models/glm5next/common/model.py
+@@ -394,7 +394,12 @@
+                 kv_lora_rank=config.kv_lora_rank,
+                 max_position_embeddings=config.max_position_embeddings,
+                 cache_config=cache_config,
+-                quant_config=None,  # MLA projections are BF16 in checkpoint
++                quant_config=(
++                    vllm_config.quant_config
++                    if vllm_config.quant_config is not None
++                    and vllm_config.quant_config.get_name() == "exl3"
++                    else None
++                ),
+                 prefix=f"{prefix}.self_attn",
+                 topk_indices_buffer=topk_indices_buffer,
+                 skip_rope=config.mla_use_nope,
+@@ -694,6 +699,10 @@
+         config = vllm_config.model_config.hf_text_config
+         _validate_supported_config(config)
+         self.config = config
++        self.exl3_quantization = (
++            vllm_config.quant_config is not None
++            and vllm_config.quant_config.get_name() == "exl3"
++        )
+ 
+         self.vocab_size = config.vocab_size
+         self.device = current_platform.device_type
+@@ -875,6 +884,12 @@
+             (".in_proj_qkvbfg_a", ".f_a_proj", 4),
+             (".in_proj_qkvbfg_a", ".g_a_proj", 5),
+         ]
++        if self.exl3_quantization:
++            stacked_params_mapping = [
++                mapping
++                for mapping in stacked_params_mapping
++                if mapping[0] != ".in_proj_qkvbfg_a"
++            ]
+         if _is_moe(self.config):
+             # Params for weights, fp8 weight scales, fp8 activation scales
+             # (param_name, weight_name, expert_id, shard_id)
+@@ -916,6 +931,26 @@
+         for args in weights:
+             name, loaded_weight = args[:2]
+             kwargs: dict = args[2] if len(args) > 2 else {}
++            if self.exl3_quantization and name.endswith(".conv1d.weight"):
++                from exl3_plugin import copy_staged
++                for projection, piece in zip(
++                    "qkv", loaded_weight.chunk(3, dim=0), strict=True
++                ):
++                    mapped_name = name.replace(
++                        ".conv1d.weight", f".{projection}_conv1d.weight"
++                    )
++                    param = params_dict[mapped_name]
++                    if piece.size(0) != param.size(0):
++                        piece = piece.narrow(
++                            0,
++                            get_tensor_model_parallel_rank() * param.size(0),
++                            param.size(0),
++                        )
++                    if param.size() != piece.size():
++                        raise ValueError(f"{mapped_name}: shape mismatch")
++                    copy_staged(param.data, piece)
++                    loaded_params.add(mapped_name)
++                continue
+             if "rotary_emb.inv_freq" in name:
+                 continue
+ 
+@@ -953,7 +988,11 @@
+                 continue
+ 
+             # Pad kv_a_proj_with_mqa for NoPE models
+-            if kv_a_pad_size > 0 and ".kv_a_proj_with_mqa." in name:
++            if (
++                kv_a_pad_size > 0
++                and ".kv_a_proj_with_mqa." in name
++                and not self.exl3_quantization
++            ):
+                 pad = torch.zeros(
+                     kv_a_pad_size,
+                     *loaded_weight.shape[1:],
+@@ -1186,6 +1225,25 @@
+ 
+         return Glm5NextForCausalLM.get_mamba_state_shape_from_config(vllm_config)
+ 
++    def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
++        quant_config = getattr(self.language_model, "quant_config", None)
++        if quant_config is None or quant_config.get_name() != "exl3":
++            return super().load_weights(weights)
++
++        from exl3_plugin import cpu_staging_enabled
++
++        if not cpu_staging_enabled():
++            return super().load_weights(weights)
++
++        def staged_weights():
++            for item in weights:
++                name, value, *extra = item
++                if value.device.type == "cpu":
++                    value = value.clone()
++                yield (name, value, *extra)
++
++        return super().load_weights(staged_weights())
++
+     @classmethod
+     def get_mamba_state_copy_func(cls):
+         from .model import Glm5NextForCausalLM
+--- a/vllm/model_executor/layers/fused_moe/routed_experts.py
++++ b/vllm/model_executor/layers/fused_moe/routed_experts.py
+@@ -995,7 +995,13 @@
+             # Encoded per-expert [N, K / block_size, bytes_per_block] weights
+             # have the same rank as fused [E, N, K] weights. An explicit expert
+             # name identifies the per-expert layout without treating N as E.
+-            is_fused = loaded_weight.dim() == 3 and named_expert is None
++            is_fused = (
++                loaded_weight.dim() == 3
++                and named_expert is None
++                and not (
++                    self.quant_config and self.quant_config.get_name() == "exl3"
++                )
++            )
+             # Fused tensors and ambiguous names keep the full mapping.
+             candidates = expert_mapping
+             if not is_fused and qual_name.count("experts.") == 1:
