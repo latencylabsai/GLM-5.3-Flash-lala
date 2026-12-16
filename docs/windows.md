@@ -18,10 +18,16 @@ From a Git checkout, you can also run
 to use the installer and sources in that checkout.
 
 On a fresh Windows installation, enabling WSL2 may require a restart. After
-restarting, rerun the same line to finish setup and start serving. The installer never schedules a reboot. It builds the pinned
-vLLM/EXL3 image, tests CUDA, and downloads the approximately 100 GB public
-checkpoint into WSL's Linux filesystem. No Hugging Face login is required.
-Interrupted downloads can be resumed with the same command.
+restarting, rerun the same line to finish setup and start serving. The installer
+builds the pinned vLLM/EXL3 image by default, tests CUDA, and downloads the
+approximately 100 GB public checkpoint into WSL's Linux filesystem. No Hugging
+Face login is required. Rerun the same command after an interrupted download.
+
+To use a published prebuilt image, append
+`-RuntimeImage ghcr.io/latencylabsai/glm-lala-windows@sha256:<digest>` to the
+PowerShell command, replacing `<digest>` with the release's full digest.
+The installer skips the CUDA extension build and reuses the image on later
+runs if Docker already has that digest. It downloads the checkpoint separately.
 
 Omit `-Start` to install without starting the API. To start an existing install,
 run:
@@ -59,8 +65,8 @@ completed afterward. The long request repeated a public text fixture and
 checks context capacity and generation, not retrieval quality.
 
 WSL guest RAM is separate from the larger CUDA budget exposed by the Windows
-driver. The included vLLM change keeps the CUDA reading under WSL. If the
-GPU check requires at least 100 GiB of free CUDA memory. Quit other GPU
+driver. The included vLLM change keeps the CUDA reading under WSL. The GPU
+check requires at least 100 GiB of free CUDA memory. Quit other GPU
 workloads and retry if the check fails. If Ubuntu starts without GPU access, verify the Windows driver,
 `wsl.exe --list --verbose`, and `/dev/dxg` in Ubuntu. See
 [Microsoft's WSL CUDA guide](https://learn.microsoft.com/en-us/windows/ai/directml/gpu-cuda-in-wsl).
@@ -68,3 +74,21 @@ workloads and retry if the check fails. If Ubuntu starts without GPU access, ver
 The vLLM patch applies to [vLLM 0.32.0](https://github.com/vllm-project/vllm)
 under [Apache-2.0](../patches/VLLM-LICENSE). ExLlamaV3 retains its
 [upstream license](../patches/EXLLAMAV3-LICENSE).
+
+## Publishing the runtime image
+
+From a release checkout with Python 3 and an ARM64 Docker daemon, build and
+push to GitHub Container Registry. Allow at least 50 GB of Docker disk space
+for the base image, build, and cache. The build does not use a GPU.
+
+~~~bash
+image="ghcr.io/latencylabsai/glm-lala-windows:v0.32.0-$(git rev-parse --short=12 HEAD)"
+bash scripts/build-windows-image.sh "$image"
+docker push "$image"
+~~~
+
+Authenticate Docker to GHCR with an account authorized to publish packages for
+the organization. Make the package public after its first push, then verify
+that a clean ARM64 Docker client can pull it by digest without logging in and
+that the Windows installer starts the API. Record the verified digest in the
+Windows release instructions. See [GitHub's container registry guide](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).

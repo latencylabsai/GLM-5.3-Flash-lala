@@ -3,7 +3,9 @@
 param(
     [switch]$Start,
     [ValidatePattern('^(main|[0-9a-fA-F]{40})$')]
-    [string]$SourceRevision = 'main'
+    [string]$SourceRevision = 'main',
+    [ValidatePattern('^ghcr\.io/latencylabsai/glm-lala-windows@sha256:[0-9a-f]{64}$', Options = [System.Text.RegularExpressions.RegexOptions]::None)]
+    [string]$RuntimeImage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,6 +48,7 @@ try {
     }
     $setupArgs = @()
     if ($Start) { $setupArgs += '--start' }
+    if ($RuntimeImage) { $setupArgs += @('--runtime-image', $RuntimeImage) }
     wsl.exe -d $distro -u root --exec bash $linuxScript @setupArgs
     $setupExit = $LASTEXITCODE
 } finally {
