@@ -39,7 +39,7 @@ wsl.exe -d Ubuntu-24.04 -u root -- docker stop glm-lala-windows
 Check it from a second terminal:
 
 ~~~powershell
-(Invoke-RestMethod http://127.0.0.1:8000/v1/models).data.id
+(Invoke-RestMethod http://127.0.0.1:8000/v1/models).data | Select-Object id, max_model_len
 ~~~
 
 Use `http://127.0.0.1:8000/v1` as the OpenAI-compatible base URL and
