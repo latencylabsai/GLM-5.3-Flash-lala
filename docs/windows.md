@@ -19,15 +19,14 @@ to use the installer and sources in that checkout.
 
 On a fresh Windows installation, enabling WSL2 may require a restart. After
 restarting, rerun the same line to finish setup and start serving. The installer
-builds the pinned vLLM/EXL3 image by default, tests CUDA, and downloads the
-approximately 100 GB public checkpoint into WSL's Linux filesystem. No Hugging
-Face login is required. Rerun the same command after an interrupted download.
+pulls the pinned [prebuilt vLLM/EXL3 image](https://hub.docker.com/r/latencylabsai/glm-5.3-flash-lala-windows)
+(10.39 GB compressed), tests CUDA, and downloads the approximately 100 GB
+public checkpoint into WSL's Linux filesystem. Rerun the same command after an
+interruption. The installer reuses a cached image and checkpoint.
 
-To use a published prebuilt image, append
+To use another published image from the same repository, append
 `-RuntimeImage docker.io/latencylabsai/glm-5.3-flash-lala-windows@sha256:<digest>` to the
 PowerShell command, replacing `<digest>` with the release's full digest.
-The installer skips the CUDA extension build and reuses the image on later
-runs if Docker already has that digest. It downloads the checkpoint separately.
 
 Omit `-Start` to install without starting the API. To start an existing install,
 run:
@@ -90,6 +89,6 @@ docker push "$image"
 Run `docker login` with an account that has push access to the public
 `latencylabsai/glm-5.3-flash-lala-windows` repository before publishing.
 Verify that a clean ARM64 Docker client can pull the image by digest without
-logging in and that the Windows installer starts the API. Record the verified
-digest in the Windows release instructions. See the
+logging in and that the Windows installer starts the API. Update the digest
+in `scripts/setup-windows-wsl.sh` for the release. See the
 [Docker Hub push guide](https://docs.docker.com/docker-hub/repos/manage/hub-images/push/).

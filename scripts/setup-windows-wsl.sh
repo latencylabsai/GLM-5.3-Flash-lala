@@ -6,7 +6,7 @@ image=glm-lala-windows:v0.32.0
 model_revision=80392e4838ac8a9a43a5cf1eae38aa7904a1d2f7
 
 start=false
-runtime_image=
+runtime_image=docker.io/latencylabsai/glm-5.3-flash-lala-windows@sha256:e02f7020015a45ec50ba6dff0ca5f1c48352e6a60f910e70be94e6e185df91fd
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --start) start=true; shift ;;
@@ -52,22 +52,16 @@ if ! docker info --format '{{json .Runtimes}}' | grep -q '"nvidia"'; then
   systemctl restart docker
 fi
 
-if [[ -z $runtime_image ]] || ! docker image inspect "$runtime_image" >/dev/null 2>&1; then
+if ! docker image inspect "$runtime_image" >/dev/null 2>&1; then
   if (( $(df -PB1 "$runtime" | awk 'NR==2 {print $4}') < 30000000000 )); then
     echo 'Reserve at least 30 GB free in WSL for the runtime image, plus about 100 GB for the checkpoint.' >&2
     exit 1
   fi
-  if [[ -n $runtime_image ]]; then
-    echo 'Downloading the prebuilt Lala runtime image.'
-    docker pull --platform linux/arm64 "$runtime_image"
-  else
-    bash "$root/scripts/build-windows-image.sh" "$image"
-  fi
+  echo 'Downloading the prebuilt Lala runtime image.'
+  docker pull --platform linux/arm64 "$runtime_image"
 fi
-docker run --rm --gpus all --entrypoint python3 "${runtime_image:-$image}" /opt/lala/cuda-check.py
-if [[ -n $runtime_image ]]; then
-  docker image tag "$runtime_image" "$image"
-fi
+docker run --rm --gpus all --entrypoint python3 "$runtime_image" /opt/lala/cuda-check.py
+docker image tag "$runtime_image" "$image"
 
 model="$runtime/model"
 if [[ ! -s "$model/lala-download.json" ]] &&
