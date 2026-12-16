@@ -24,7 +24,7 @@ approximately 100 GB public checkpoint into WSL's Linux filesystem. No Hugging
 Face login is required. Rerun the same command after an interrupted download.
 
 To use a published prebuilt image, append
-`-RuntimeImage ghcr.io/latencylabsai/glm-lala-windows@sha256:<digest>` to the
+`-RuntimeImage docker.io/latencylabsai/glm-lala-windows@sha256:<digest>` to the
 PowerShell command, replacing `<digest>` with the release's full digest.
 The installer skips the CUDA extension build and reuses the image on later
 runs if Docker already has that digest. It downloads the checkpoint separately.
@@ -78,17 +78,18 @@ under [Apache-2.0](../patches/VLLM-LICENSE). ExLlamaV3 retains its
 ## Publishing the runtime image
 
 From a release checkout with Python 3 and an ARM64 Docker daemon, build and
-push to GitHub Container Registry. Allow at least 50 GB of Docker disk space
+push to Docker Hub. Allow at least 50 GB of Docker disk space
 for the base image, build, and cache. The build does not use a GPU.
 
 ~~~bash
-image="ghcr.io/latencylabsai/glm-lala-windows:v0.32.0-$(git rev-parse --short=12 HEAD)"
+image="docker.io/latencylabsai/glm-lala-windows:v0.32.0-$(git rev-parse --short=12 HEAD)"
 bash scripts/build-windows-image.sh "$image"
 docker push "$image"
 ~~~
 
-Authenticate Docker to GHCR with an account authorized to publish packages for
-the organization. Make the package public after its first push, then verify
-that a clean ARM64 Docker client can pull it by digest without logging in and
-that the Windows installer starts the API. Record the verified digest in the
-Windows release instructions. See [GitHub's container registry guide](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+Create the public `latencylabsai/glm-lala-windows` repository on Docker Hub and
+run `docker login` with an account that has push access before publishing.
+Verify that a clean ARM64 Docker client can pull the image by digest without
+logging in and that the Windows installer starts the API. Record the verified
+digest in the Windows release instructions. See the
+[Docker Hub push guide](https://docs.docker.com/docker-hub/repos/manage/hub-images/push/).

@@ -11,8 +11,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --start) start=true; shift ;;
     --runtime-image)
-      if [[ ! ${2:-} =~ ^ghcr\.io/latencylabsai/glm-lala-windows@sha256:[0-9a-f]{64}$ ]]; then
-        echo 'Use the published GHCR runtime image with its sha256 digest.' >&2
+      if [[ ! ${2:-} =~ ^docker\.io/latencylabsai/glm-lala-windows@sha256:[0-9a-f]{64}$ ]]; then
+        echo 'Use the published Docker Hub runtime image with its sha256 digest.' >&2
         exit 2
       fi
       runtime_image=$2
