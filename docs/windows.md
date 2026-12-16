@@ -51,6 +51,13 @@ output. It serves one active request with an 8 GiB FP8 KV cache, text input,
 and no MTP. Allow several minutes for the model to load. The Windows checkpoint
 revision is `80392e4838ac8a9a43a5cf1eae38aa7904a1d2f7`.
 
+On a 128 GB Surface Laptop Ultra with RTX Spark N1X, vLLM reported a
+262,144-token limit and 824,794 tokens of aggregate KV cache capacity. A
+request through `/v1/completions` consumed **250,000 input tokens** and generated
+**32 output tokens** in about **28 minutes 35 seconds**. A short chat request
+completed afterward. The long request repeated a public text fixture and
+checks context capacity and generation, not retrieval quality.
+
 WSL guest RAM is separate from the larger CUDA budget exposed by the Windows
 driver. The included vLLM change keeps the CUDA reading under WSL. If the
 GPU check requires at least 100 GiB of free CUDA memory. Quit other GPU
