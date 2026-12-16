@@ -4,7 +4,7 @@ param(
     [switch]$Start,
     [ValidatePattern('^(main|[0-9a-fA-F]{40})$')]
     [string]$SourceRevision = 'main',
-    [ValidatePattern('^docker\.io/latencylabsai/glm-lala-windows@sha256:[0-9a-f]{64}$', Options = [System.Text.RegularExpressions.RegexOptions]::None)]
+    [ValidatePattern('^docker\.io/latencylabsai/glm-5\.3-flash-lala-windows@sha256:[0-9a-f]{64}$', Options = [System.Text.RegularExpressions.RegexOptions]::None)]
     [string]$RuntimeImage
 )
 
