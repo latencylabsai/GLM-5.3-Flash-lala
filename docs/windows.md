@@ -17,8 +17,8 @@ From a Git checkout, you can also run
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1 -Start`
 to use the installer and sources in that checkout.
 
-If the WSL installation requests a Windows restart, restart, then repeat the
-same command. The installer never schedules a reboot. It builds the pinned
+On a fresh Windows installation, enabling WSL2 may require a restart. After
+restarting, rerun the same line to finish setup and start serving. The installer never schedules a reboot. It builds the pinned
 vLLM/EXL3 image, tests CUDA, and downloads the approximately 100 GB public
 checkpoint into WSL's Linux filesystem. No Hugging Face login is required.
 Interrupted downloads can be resumed with the same command.
@@ -46,18 +46,15 @@ Use `http://127.0.0.1:8000/v1` as the OpenAI-compatible base URL and
 `glm-5.3-flash-lala` as the model ID. The installer does not enable startup
 at sign-in or expose the endpoint beyond loopback.
 
-The same serving profile ran on a 128 GB Surface Laptop Ultra (RTX Spark N1X),
-with 16,384 tokens, one active request, 2 GiB FP8 KV, and text-only input.
-The process loaded about 89 GiB of weights and passed streamed chat and a tool
-call. Loading took several minutes. That deployment used a prebuilt corrected
-ExLlamaV3 extension. This installer builds that extension from the pinned
-public ExLlamaV3 source and patch. The Windows checkpoint revision is
-`80392e4838ac8a9a43a5cf1eae38aa7904a1d2f7`.
+The Windows profile supports **262,144 tokens per request**, including input and
+output. It serves one active request with an 8 GiB FP8 KV cache, text input,
+and no MTP. Allow several minutes for the model to load. The Windows checkpoint
+revision is `80392e4838ac8a9a43a5cf1eae38aa7904a1d2f7`.
 
 WSL guest RAM is separate from the larger CUDA budget exposed by the Windows
 driver. The included vLLM change keeps the CUDA reading under WSL. If the
-GPU check reports insufficient free memory, quit other GPU workloads and
-retry. If Ubuntu starts without GPU access, verify the Windows driver,
+GPU check requires at least 100 GiB of free CUDA memory. Quit other GPU
+workloads and retry if the check fails. If Ubuntu starts without GPU access, verify the Windows driver,
 `wsl.exe --list --verbose`, and `/dev/dxg` in Ubuntu. See
 [Microsoft's WSL CUDA guide](https://learn.microsoft.com/en-us/windows/ai/directml/gpu-cuda-in-wsl).
 

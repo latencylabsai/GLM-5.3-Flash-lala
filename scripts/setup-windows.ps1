@@ -1,6 +1,10 @@
 # Run from Windows PowerShell. Installs Ubuntu if needed, without rebooting Windows.
 [CmdletBinding()]
-param([switch]$Start)
+param(
+    [switch]$Start,
+    [ValidatePattern('^(main|[0-9a-fA-F]{40})$')]
+    [string]$SourceRevision = 'main'
+)
 
 $ErrorActionPreference = 'Stop'
 $distro = 'Ubuntu-24.04'
@@ -28,9 +32,10 @@ try {
         New-Item -Path $downloadDir -ItemType Directory | Out-Null
         $archive = Join-Path $downloadDir 'release.zip'
         Invoke-WebRequest -UseBasicParsing -OutFile $archive -Uri `
-            'https://github.com/latencylabsai/GLM-5.3-Flash-lala/archive/refs/heads/main.zip'
+            "https://github.com/latencylabsai/GLM-5.3-Flash-lala/archive/$SourceRevision.zip"
         Expand-Archive -LiteralPath $archive -DestinationPath $downloadDir
-        $scriptFile = Join-Path $downloadDir 'GLM-5.3-Flash-lala-main\scripts\setup-windows-wsl.sh'
+        $release = Join-Path $downloadDir "GLM-5.3-Flash-lala-$SourceRevision"
+        $scriptFile = Join-Path $release 'scripts\setup-windows-wsl.sh'
         if (-not (Test-Path -LiteralPath $scriptFile)) {
             throw 'The release archive does not contain the Windows installer.'
         }
