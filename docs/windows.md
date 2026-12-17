@@ -82,7 +82,7 @@ to use a custom model in a local Copilot session.
 
 1. Press **Ctrl+Shift+P** and run **Chat: Manage Language Models**.
 2. Select **Add Models** → **Custom Endpoint**. Name the group **Lala**,
-   enter `local` if prompted for an API key, and choose **Chat Completions**.
+   enter `local` if prompted for an API key, and choose **Responses**.
 3. In the `chatLanguageModels.json` file that VS Code opens, replace the
    generated Lala entry with the object below. Keep any existing provider entries.
 
@@ -91,12 +91,13 @@ to use a custom model in a local Copilot session.
   "name": "Lala",
   "vendor": "customendpoint",
   "apiKey": "local",
-  "apiType": "chat-completions",
+  "apiType": "responses",
   "models": [
     {
       "id": "glm-5.3-flash-lala",
       "name": "GLM-5.3-Flash-lala",
-      "url": "http://127.0.0.1:8000/v1/chat/completions",
+      "url": "http://127.0.0.1:8000/v1/responses",
+      "statefulResponses": false,
       "toolCalling": true,
       "vision": false,
       "maxInputTokens": 253952,
@@ -107,7 +108,9 @@ to use a custom model in a local Copilot session.
 ~~~
 
 `local` is a placeholder for the loopback server, which has no API key
-configured. The input and output budgets add up to the server's 262,144-token
+configured. `statefulResponses: false` makes VS Code send the conversation
+history each turn because this runtime has response storage disabled.
+The input and output budgets add up to the server's 262,144-token
 limit. Select **GLM-5.3-Flash-lala** in the Copilot Chat model picker and
 send a short prompt. See
 [VS Code's custom endpoint guide](https://code.visualstudio.com/docs/agent-customization/model-providers#add-a-custom-endpoint-model).
