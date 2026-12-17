@@ -74,6 +74,44 @@ The vLLM patch applies to [vLLM 0.32.0](https://github.com/vllm-project/vllm)
 under [Apache-2.0](../patches/VLLM-LICENSE). ExLlamaV3 retains its
 [upstream license](../patches/EXLLAMAV3-LICENSE).
 
+## Use Lala in VS Code Copilot Chat
+
+With the Lala server running, open desktop VS Code on the same Windows
+machine. Enable `chat.agentHost.byokModels.enabled` in VS Code Settings
+to use a custom model in a local Copilot session.
+
+1. Press **Ctrl+Shift+P** and run **Chat: Manage Language Models**.
+2. Select **Add Models** → **Custom Endpoint**. Name the group **Lala**,
+   enter `local` if prompted for an API key, and choose **Chat Completions**.
+3. In the `chatLanguageModels.json` file that VS Code opens, replace the
+   generated Lala entry with the object below. Keep any existing provider entries.
+
+~~~json
+{
+  "name": "Lala",
+  "vendor": "customendpoint",
+  "apiKey": "local",
+  "apiType": "chat-completions",
+  "models": [
+    {
+      "id": "glm-5.3-flash-lala",
+      "name": "GLM-5.3-Flash-lala",
+      "url": "http://127.0.0.1:8000/v1/chat/completions",
+      "toolCalling": true,
+      "vision": false,
+      "maxInputTokens": 253952,
+      "maxOutputTokens": 8192
+    }
+  ]
+}
+~~~
+
+`local` is a placeholder for the loopback server, which has no API key
+configured. The input and output budgets add up to the server's 262,144-token
+limit. Select **GLM-5.3-Flash-lala** in the Copilot Chat model picker and
+send a short prompt. See
+[VS Code's custom endpoint guide](https://code.visualstudio.com/docs/agent-customization/model-providers#add-a-custom-endpoint-model).
+
 ## Publishing the runtime image
 
 From a release checkout with Python 3 and an ARM64 Docker daemon, build and
