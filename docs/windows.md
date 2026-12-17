@@ -126,11 +126,11 @@ See
 
 Copilot sends its own instructions and context with each prompt. On a 128 GB
 RTX Spark N1X, an Ask request to reply with `OK` sent 8,574 input tokens and
-took 39.2 seconds to the first generated token and 40.3 seconds to finish.
-Comparable Ask requests took about 90–100 seconds to the first token on the
-earlier profile. The tuned profile decoded at 11.3–12.0 tokens per second in
-the 8,480-input-token API probes. There is one active request slot, so wait for
-the current request to finish before retrying.
+took 39.7 seconds to the first model token and 40.8 seconds to finish,
+measured by Copilot. Comparable Ask requests on the earlier profile took
+89.6–97.5 seconds to the first model token. The tuned profile decoded at
+11.3–12.0 tokens per second in the 8,480-input-token API probes. The server
+processes one request at a time.
 
 For clients using the Responses API, set `apiType` to `responses`, use
 `http://127.0.0.1:8000/v1/responses`, and set `statefulResponses` to
