@@ -9,6 +9,11 @@ while serving. With `-Start`, the installer requests that Windows stay awake
 until the launcher exits. Plug in the laptop and leave its lid open while
 serving. Modern Standby's battery policy and manual sleep can override the
 [Windows power request](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-powersetrequest).
+Some Modern Standby laptops enter standby when the display turns off,
+even with the plugged-in sleep timeout set to **Never**. If that interrupts
+serving, set the plugged-in screen timeout to **Never** while using Lala
+under **Settings** → **System** → **Power & battery** →
+**Screen, sleep, & hibernate timeouts**.
 
 Run this one line in Administrator PowerShell:
 
