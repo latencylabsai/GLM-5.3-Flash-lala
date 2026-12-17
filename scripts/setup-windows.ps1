@@ -28,6 +28,7 @@ if (-not (Test-UbuntuInstalled)) {
 
 $scriptFile = Join-Path $PSScriptRoot 'setup-windows-wsl.sh'
 $downloadDir = $null
+$powerRequest = $null
 try {
     if (-not (Test-Path -LiteralPath $scriptFile)) {
         $downloadDir = Join-Path ([IO.Path]::GetTempPath()) ('glm-lala-' + [guid]::NewGuid())
@@ -47,11 +48,22 @@ try {
         throw 'Ubuntu could not start. Finish WSL setup or restart Windows if requested, then rerun.'
     }
     $setupArgs = @()
-    if ($Start) { $setupArgs += '--start' }
+    if ($Start) {
+        $setupArgs += '--start'
+        try {
+            . (Join-Path (Split-Path -Parent $scriptFile) 'windows-keep-awake.ps1')
+            $powerRequest = [LalaSystemPowerRequest]::Open()
+        } catch {
+            Write-Warning "Couldn't request that Windows stay awake while Lala is running. $_"
+        }
+    }
     if ($RuntimeImage) { $setupArgs += @('--runtime-image', $RuntimeImage) }
     wsl.exe -d $distro -u root --exec bash $linuxScript @setupArgs
     $setupExit = $LASTEXITCODE
 } finally {
+    if ($null -ne $powerRequest) {
+        [LalaSystemPowerRequest]::Close($powerRequest)
+    }
     if ($null -ne $downloadDir) {
         Remove-Item -LiteralPath $downloadDir -Recurse -Force
     }

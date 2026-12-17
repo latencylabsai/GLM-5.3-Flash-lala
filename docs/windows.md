@@ -5,7 +5,10 @@ of unified memory. Use the current NVIDIA Windows driver with WSL CUDA support,
 and leave about 150 GB of free disk space for the checkpoint, image, and cache.
 The installer uses Ubuntu 24.04 ARM64 under WSL2. It installs Docker Engine
 and NVIDIA Container Toolkit inside Ubuntu. Keep the PowerShell session open
-while serving.
+while serving. With `-Start`, the installer requests that Windows stay awake
+until the launcher exits. Plug in the laptop and leave its lid open while
+serving. Modern Standby's battery policy and manual sleep can override the
+[Windows power request](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-powersetrequest).
 
 Run this one line in Administrator PowerShell:
 
