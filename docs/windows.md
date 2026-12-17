@@ -53,15 +53,17 @@ at sign-in or expose the endpoint beyond loopback.
 
 The Windows profile supports **262,144 tokens per request**, including input and
 output. It serves one active request with an 8 GiB FP8 KV cache, text input,
-and no MTP. Allow several minutes for the model to load. The Windows checkpoint
-revision is `80392e4838ac8a9a43a5cf1eae38aa7904a1d2f7`.
+and no MTP. It processes prefill in up to 2,048-token chunks and captures a
+CUDA graph for single-request decoding. Allow time for the checkpoint to load
+and the GPU kernels to warm up. The Windows checkpoint revision is
+`80392e4838ac8a9a43a5cf1eae38aa7904a1d2f7`.
 
 On a 128 GB Surface Laptop Ultra with RTX Spark N1X, vLLM reported a
 262,144-token limit and 824,794 tokens of aggregate KV cache capacity. A
 request through `/v1/completions` consumed **250,000 input tokens** and generated
-**32 output tokens** in about **28 minutes 35 seconds**. A short chat request
-completed afterward. The long request repeated a public text fixture and
-checks context capacity and generation, not retrieval quality.
+**32 output tokens** in **14 minutes 16 seconds** with the current profile.
+The earlier 512-token eager profile took **28 minutes 35 seconds** on the
+same public text fixture. The run measures context capacity and generation.
 
 WSL guest RAM is separate from the larger CUDA budget exposed by the Windows
 driver. The included vLLM change keeps the CUDA reading under WSL. The GPU
@@ -82,7 +84,7 @@ to use a custom model in a local Copilot session.
 
 1. Press **Ctrl+Shift+P** and run **Chat: Manage Language Models**.
 2. Select **Add Models** → **Custom Endpoint**. Name the group **Lala**,
-   enter `local` if prompted for an API key, and choose **Responses**.
+   enter `local` if prompted for an API key, and choose **Chat Completions**.
 3. In the `chatLanguageModels.json` file that VS Code opens, replace the
    generated Lala entry with the object below. Keep any existing provider entries.
 
@@ -91,13 +93,12 @@ to use a custom model in a local Copilot session.
   "name": "Lala",
   "vendor": "customendpoint",
   "apiKey": "local",
-  "apiType": "responses",
+  "apiType": "chat-completions",
   "models": [
     {
       "id": "glm-5.3-flash-lala",
       "name": "GLM-5.3-Flash-lala",
-      "url": "http://127.0.0.1:8000/v1/responses",
-      "statefulResponses": false,
+      "url": "http://127.0.0.1:8000/v1/chat/completions",
       "toolCalling": true,
       "vision": false,
       "maxInputTokens": 253952,
@@ -108,12 +109,25 @@ to use a custom model in a local Copilot session.
 ~~~
 
 `local` is a placeholder for the loopback server, which has no API key
-configured. `statefulResponses: false` makes VS Code send the conversation
-history each turn because this runtime has response storage disabled.
-The input and output budgets add up to the server's 262,144-token
-limit. Select **GLM-5.3-Flash-lala** in the Copilot Chat model picker and
-send a short prompt. See
+configured. The input and output budgets add up to the server's 262,144-token
+limit. Select **GLM-5.3-Flash-lala** in a new local Copilot chat. To check
+basic connectivity, choose **Ask** and send a short prompt. Set
+`toolCalling` to `false` temporarily if you want to test plain chat by itself.
+See
 [VS Code's custom endpoint guide](https://code.visualstudio.com/docs/agent-customization/model-providers#add-a-custom-endpoint-model).
+
+Copilot sends its own instructions and context with each prompt. On a 128 GB
+RTX Spark N1X, an Ask request to reply with `OK` sent 8,574 input tokens and
+took 39.2 seconds to the first generated token and 40.3 seconds to finish.
+Comparable Ask requests took about 90–100 seconds to the first token on the
+earlier profile. The tuned profile decoded at 11.3–12.0 tokens per second in
+the 8,480-input-token API probes. There is one active request slot, so wait for
+the current request to finish before retrying.
+
+For clients using the Responses API, set `apiType` to `responses`, use
+`http://127.0.0.1:8000/v1/responses`, and set `statefulResponses` to
+`false` on the model. This sends conversation history with each request, since
+the server runs with response storage disabled.
 
 ## Publishing the runtime image
 
