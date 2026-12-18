@@ -103,10 +103,10 @@ If Windows asks to restart during WSL setup, restart and rerun the same line.
 Omit `-Start` to prepare the runtime and checkpoint without starting the server.
 
 The Windows profile uses **Ubuntu 24.04 in WSL2, vLLM 0.32.0 and EXL3**. It serves
-`glm-5.3-flash-lala` on `http://127.0.0.1:8000/v1`, with 16K context, one
-active request and a 2 GiB FP8 cache. This profile is text-only and runs
-without MTP. See the [Windows guide](docs/windows.md) for restart, verification,
-and the Furiosa validation scope.
+`glm-5.3-flash-lala` at `http://127.0.0.1:8000/v1` with a **262,144-token**
+input-plus-output limit, one active request, and text input. Setup enables the
+checkpoint’s built-in MTP head and shared-prefix caching. See the
+[Windows guide](docs/windows.md) for startup, benchmarks, and the serial fallback.
 
 ## Token speed
 
