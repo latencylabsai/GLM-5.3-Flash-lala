@@ -72,9 +72,26 @@ fi
 if ! python3 "$root/runtime/windows/check-receipt.py" "$model" "$model_revision"; then
   python3 -m venv "$runtime/download-venv"
   "$runtime/download-venv/bin/python" -m pip install 'huggingface_hub==1.33.0'
-  PYTHONPATH="$root" "$runtime/download-venv/bin/python" -m glm_lala.cli     download --revision "$model_revision" --output "$model"
+  PYTHONPATH="$root" "$runtime/download-venv/bin/python" -m glm_lala.cli \
+    download --revision "$model_revision" --output "$model"
 fi
-install -m 755 "$root/runtime/windows/serve.sh" "$runtime/serve.sh"
+
+echo 'Preparing the embedded MTP head from the cached checkpoint.'
+stage=$(mktemp -d "$runtime/.mtp-setup.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+docker run --rm --network none --entrypoint cat "$runtime_image" \
+  /usr/local/lib/python3.12/dist-packages/vllm/models/glm5next/common/mtp.py > "$stage/stock-mtp.py"
+python3 "$root/runtime/windows/prepare-mtp.py" "$model" "$stage/stock-mtp.py" "$stage"
+install -m 755 "$root/runtime/windows/serve.sh" "$stage/serve.sh"
+install -d -m 755 "$runtime/mtp"
+for file in mtp.py quantization_config.json; do
+  chmod 644 "$stage/$file"
+  mv -T -- "$stage/$file" "$runtime/mtp/$file"
+done
+mv -T -- "$stage/serve.sh" "$runtime/serve.sh"
+rm -rf -- "$stage"
+trap - EXIT
+
 echo 'Setup complete. From Windows, start the server with:'
 echo '  wsl.exe -d Ubuntu-24.04 -u root -- /opt/glm-lala-windows/serve.sh'
 if "$start"; then

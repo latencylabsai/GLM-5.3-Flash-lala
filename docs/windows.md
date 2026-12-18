@@ -59,19 +59,31 @@ Use `http://127.0.0.1:8000/v1` as the OpenAI-compatible base URL and
 `glm-5.3-flash-lala` as the model ID. The installer does not enable startup
 at sign-in or expose the endpoint beyond loopback.
 
-The Windows profile supports **262,144 tokens per request**, including input and
-output. It serves one active request with an 8 GiB FP8 KV cache, text input,
-and no MTP. It processes prefill in up to 2,048-token chunks and captures a
-CUDA graph for single-request decoding. Allow time for the checkpoint to load
-and the GPU kernels to warm up. The Windows checkpoint revision is
+The default Windows profile serves one active text request with a
+**262,144-token input-plus-output limit**, 4,096-token prefill batches and a 6 GiB
+FP8 KV cache. It uses eager execution with two draft tokens per step from Lala’s
+embedded MTP head. Setup derives the draft manifest from the safetensors headers
+and installs the EXL3 draft projection loader alongside it. Both are mounted
+read-only at launch. The prebuilt Docker image and the checkpoint weights can
+be reused. The pinned checkpoint revision is
 `80392e4838ac8a9a43a5cf1eae38aa7904a1d2f7`.
 
-On a 128 GB Surface Laptop Ultra with RTX Spark N1X, vLLM reported a
-262,144-token limit and 824,794 tokens of aggregate KV cache capacity. A
-request through `/v1/completions` consumed **250,000 input tokens** and generated
-**32 output tokens** in **14 minutes 16 seconds** with the current profile.
-The earlier 512-token eager profile took **28 minutes 35 seconds** on the
-same public text fixture. The run measures context capacity and generation.
+vLLM uses 64-token prefix matching and saves recurrent state at shared-prefix
+checkpoints. Context can be reused while it remains in the live cache. The first
+request after a restart pays the full prefill and may also warm kernels. On
+Furiosa, one MTP startup took about 41 minutes because vLLM scanned the shards
+twice.
+
+To temporarily serve with the 8 GiB FP8 cache and the single-request
+CUDA decode graph, stop the server and use the serial fallback:
+
+~~~powershell
+wsl.exe -d Ubuntu-24.04 -u root -- env LALA_MTP=0 /opt/glm-lala-windows/serve.sh
+~~~
+
+The Windows GPU initialized a 262,144-token window with MTP enabled. In an
+earlier serial-profile capacity test, the same machine generated 32 tokens from
+250,000 input tokens in 14 minutes 16 seconds with 2,048-token prefill batches.
 
 WSL guest RAM is separate from the larger CUDA budget exposed by the Windows
 driver. The included vLLM change keeps the CUDA reading under WSL. The GPU
@@ -83,6 +95,19 @@ workloads and retry if the check fails. If Ubuntu starts without GPU access, ver
 The vLLM patch applies to [vLLM 0.32.0](https://github.com/vllm-project/vllm)
 under [Apache-2.0](../patches/VLLM-LICENSE). ExLlamaV3 retains its
 [upstream license](../patches/EXLLAMAV3-LICENSE).
+
+## Use Lala in OpenCode
+
+Configure a local OpenAI-compatible provider to use `http://127.0.0.1:8000/v1`
+and model ID `glm-5.3-flash-lala`. The benchmark used OpenCode Build on Furiosa,
+with tools enabled and automatic session titles disabled. After the first
+request, Build reused 5,952 input tokens even when the question changed.
+
+| Test | MTP without shared-prefix checkpoints | MTP with shared-prefix checkpoints |
+| --- | ---: | ---: |
+| Exact replay | 26.77 s | 3.55 s |
+| Changed question, same Build prefix | 26.33 s | 4.53 s |
+| File read and follow-up | 56.65 s | 11.21 s |
 
 ## Use Lala in VS Code Copilot Chat
 
@@ -128,7 +153,7 @@ Copilot sends its own instructions and context with each prompt. On a 128 GB
 RTX Spark N1X, an Ask request to reply with `OK` sent 8,574 input tokens and
 took 39.7 seconds to the first model token and 40.8 seconds to finish,
 measured by Copilot. Comparable Ask requests on the earlier profile took
-89.6–97.5 seconds to the first model token. The tuned profile decoded at
+89.6–97.5 seconds to the first model token. The earlier tuned serial profile decoded at
 11.3–12.0 tokens per second in the 8,480-input-token API probes. The server
 processes one request at a time.
 
